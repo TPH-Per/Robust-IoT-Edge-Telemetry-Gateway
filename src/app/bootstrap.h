@@ -10,6 +10,7 @@
 #include "mqtt_client.h"
 #include "http_client.h"
 #include <stdbool.h>
+#include <stdatomic.h>
 
 typedef struct {
     gateway_config_t cfg;
@@ -17,9 +18,10 @@ typedef struct {
     queue_t event_queue;
     mem_pool_t pool;
     ring_buffer_t spool;
-    volatile bool running;
-    volatile bool mqtt_connected;
-    volatile conn_state_t conn_state;
+    atomic_bool running;
+    atomic_bool mqtt_connected;
+    atomic_int conn_state; // maps to conn_state_t
+    runtime_metrics_t metrics;
     
     pthread_t collector_tid;
     pthread_t mqtt_tid;

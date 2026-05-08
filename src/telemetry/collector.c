@@ -13,7 +13,7 @@ void *collector_thread(void *arg) {
 
     LOG_INFO("TELEMETRY", "Collector thread started");
 
-    while (*args->running) {
+    while (atomic_load(args->running)) {
         proc_stats_t stats;
         proc_stats_collect(&stats);
         double temp = sensor_sim_get_temp();

@@ -1,9 +1,10 @@
 #include "ring_buffer.h"
 #include <stdlib.h>
+#include <string.h>
 
 gateway_error_t ring_buffer_init(ring_buffer_t *rb, int capacity) {
-    rb->buffer = malloc(sizeof(void *) * capacity);
-    if (!rb->buffer) return GATEWAY_ERR_MALLOC;
+    rb->entries = malloc(sizeof(spool_entry_t) * capacity);
+    if (!rb->entries) return GW_ERR_MALLOC;
 
     rb->capacity = capacity;
     rb->head = 0;
@@ -12,64 +13,74 @@ gateway_error_t ring_buffer_init(ring_buffer_t *rb, int capacity) {
 
     pthread_mutex_init(&rb->mutex, NULL);
 
-    return GATEWAY_OK;
+    return GW_OK;
 }
 
-gateway_error_t ring_buffer_push(ring_buffer_t *rb, void *item, bool overwrite) {
+gateway_error_t ring_buffer_push(ring_buffer_t *rb, telemetry_record_t *rec, bool overwrite) {
     pthread_mutex_lock(&rb->mutex);
 
     if (rb->size == rb->capacity) {
         if (!overwrite) {
             pthread_mutex_unlock(&rb->mutex);
-            return GATEWAY_ERR_QUEUE_FULL;
+            return GW_ERR_SPOOL_FULL;
         }
         // Overwrite oldest (at head)
         rb->head = (rb->head + 1) % rb->capacity;
         rb->size--;
     }
 
-    rb->buffer[rb->tail] = item;
+    spool_entry_t *entry = &rb->entries[rb->tail];
+    memcpy(&entry->record, rec, sizeof(telemetry_record_t));
+    
+    // Copy payload
+    size_t copy_len = (rec->payload_len < GW_MAX_PAYLOAD_BYTES) ? rec->payload_len : GW_MAX_PAYLOAD_BYTES;
+    memcpy(entry->payload_copy, rec->payload, copy_len);
+    entry->record.payload = entry->payload_copy; // Update pointer to point to internal buffer
+
     rb->tail = (rb->tail + 1) % rb->capacity;
     rb->size++;
 
     pthread_mutex_unlock(&rb->mutex);
-    return GATEWAY_OK;
+    return GW_OK;
 }
 
-gateway_error_t ring_buffer_pop(ring_buffer_t *rb, void **item) {
+gateway_error_t ring_buffer_pop(ring_buffer_t *rb, telemetry_record_t *rec_out) {
     pthread_mutex_lock(&rb->mutex);
 
     if (rb->size == 0) {
         pthread_mutex_unlock(&rb->mutex);
-        return GATEWAY_ERR_QUEUE_EMPTY;
+        return GW_ERR_QUEUE_EMPTY;
     }
 
-    *item = rb->buffer[rb->head];
+    spool_entry_t *entry = &rb->entries[rb->head];
+    memcpy(rec_out, &entry->record, sizeof(telemetry_record_t));
+    
     rb->head = (rb->head + 1) % rb->capacity;
     rb->size--;
 
     pthread_mutex_unlock(&rb->mutex);
-    return GATEWAY_OK;
+    return GW_OK;
 }
 
-gateway_error_t ring_buffer_peek(ring_buffer_t *rb, void **item) {
+gateway_error_t ring_buffer_peek(ring_buffer_t *rb, telemetry_record_t *rec_out) {
     pthread_mutex_lock(&rb->mutex);
 
     if (rb->size == 0) {
         pthread_mutex_unlock(&rb->mutex);
-        return GATEWAY_ERR_QUEUE_EMPTY;
+        return GW_ERR_QUEUE_EMPTY;
     }
 
-    *item = rb->buffer[rb->head];
+    spool_entry_t *entry = &rb->entries[rb->head];
+    memcpy(rec_out, &entry->record, sizeof(telemetry_record_t));
 
     pthread_mutex_unlock(&rb->mutex);
-    return GATEWAY_OK;
+    return GW_OK;
 }
 
 void ring_buffer_destroy(ring_buffer_t *rb) {
-    if (rb->buffer) {
-        free(rb->buffer);
-        rb->buffer = NULL;
+    if (rb->entries) {
+        free(rb->entries);
+        rb->entries = NULL;
     }
     pthread_mutex_destroy(&rb->mutex);
 }

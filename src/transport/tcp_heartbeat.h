@@ -3,6 +3,7 @@
 
 #include "config.h"
 #include <stdbool.h>
+#include <stdatomic.h>
 
 typedef enum {
     CONN_STATE_DISCONNECTED,
@@ -14,8 +15,8 @@ typedef enum {
 
 typedef struct {
     gateway_config_t *cfg;
-    volatile bool *running;
-    volatile conn_state_t *state;
+    atomic_bool *running;
+    atomic_int *state;
 } heartbeat_args_t;
 
 void *heartbeat_thread(void *arg);

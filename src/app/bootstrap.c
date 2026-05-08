@@ -14,9 +14,11 @@ gateway_error_t gateway_bootstrap(gateway_context_t *ctx, const char *config_pat
     if (mem_pool_init(&ctx->pool, ctx->cfg.pool_num_blocks, ctx->cfg.pool_block_size) != GATEWAY_OK) return GATEWAY_ERROR;
     if (ring_buffer_init(&ctx->spool, ctx->cfg.spool_capacity) != GATEWAY_OK) return GATEWAY_ERROR;
 
-    ctx->running = true;
-    ctx->mqtt_connected = false;
-    ctx->conn_state = CONN_STATE_DISCONNECTED;
+    atomic_store(&ctx->running, true);
+    atomic_store(&ctx->mqtt_connected, false);
+    atomic_store(&ctx->conn_state, CONN_STATE_DISCONNECTED);
+    memset(&ctx->metrics, 0, sizeof(runtime_metrics_t));
+    ctx->metrics.start_ts_mono_ms = time(NULL);
 
     curl_global_init(CURL_GLOBAL_DEFAULT);
 
@@ -41,7 +43,7 @@ gateway_error_t gateway_bootstrap(gateway_context_t *ctx, const char *config_pat
 
     ctx->heartbeat_args.cfg = &ctx->cfg;
     ctx->heartbeat_args.running = &ctx->running;
-    ctx->heartbeat_args.state = &ctx->conn_state;
+    ctx->heartbeat_args.state = (atomic_int *)&ctx->conn_state;
 
     // Launch threads
     pthread_create(&ctx->collector_tid, NULL, collector_thread, &ctx->collector_args);
